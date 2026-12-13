@@ -26,6 +26,11 @@ const MEDIA_ITEMS = [
   { href: "https://saltoclip.app/#/", label: "Salto-clip", external: true },
 ];
 
+const ENTRAINEMENT_ITEMS = [
+  { href: "/entrainement", label: "Entraînement" },
+  { href: "https://coach-studio.app/app/", label: "Coach-studio", external: true },
+];
+
 const LAST_TABS = [{ href: "/sauvegarde", label: "Sauvegarde" }];
 
 const tabClasses = (active: boolean) =>
@@ -247,12 +252,7 @@ export default function TopTabs() {
       >
         Exemples
       </Link>
-      <Link
-        href="/entrainement"
-        className={tabClasses(pathname.startsWith("/entrainement"))}
-      >
-        Entraînement
-      </Link>
+      <TabDropdown pathname={pathname} label="Entraînement" basePath="/entrainement" items={ENTRAINEMENT_ITEMS} />
       <TabDropdown pathname={pathname} label="Média" basePath="/media" items={MEDIA_ITEMS} />
       <Link
         href="/faire-musiques"

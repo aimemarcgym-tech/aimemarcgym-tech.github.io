@@ -55,6 +55,8 @@ lecture du fichier puis pendant l'import, avec le message « Ne fermez pas cette
 ✅ « Faire ces musiques » : la liste « Ajouter à la musique de… » est groupée par club puis par niveau/équipe, triée par nom.
 
 ✅ Anciens codes d'éléments : quand un code est renommé par une mise à jour de la réglementation (premier cas : `195+` devenu `155+` au Sol), les mouvements, historiques et compétences déjà enregistrés sont traduits à la lecture (table `CODES_RENOMMES` dans `regulation/loader.ts`), au lieu d'afficher le code brut.
+✅ **Entraînement : lien Coach-studio.** L'onglet Entraînement devient un menu : « Entraînement » (la page de l'appli) et « Coach-studio ↗ », qui ouvre https://coach-studio.app/app/ dans un nouvel onglet.
+
 ✅ **Média : lien Salto-clip.** Le menu Média (Photos, Vidéos) propose aussi « Salto-clip ↗ », qui ouvre https://saltoclip.app dans un nouvel onglet.
 
 ✅ **Sol : le mouvement doit finir par une acro.** Si le dernier élément du mouvement n'est pas une acro (arches Acros 1 et Acros 2), un message d'erreur « Fin du mouvement » s'affiche dans l'analyse (et dans la vue partagée). Le message ne bloque rien : on peut ajouter et placer les éléments librement pendant la construction (essayé avec un blocage le 2026-11-25, retiré à la demande de l'entraîneur parce qu'il empêchait de bien construire les mouvements). Règle propre au Sol, voulue par l'entraîneur ; les autres agrès ne sont pas concernés.
