@@ -19,9 +19,11 @@ const COMPETITION_ITEMS = [
   { href: "/competition/resultats", label: "Résultats" },
 ];
 
+// Un lien « external » s'ouvre dans un nouvel onglet (site extérieur à l'appli).
 const MEDIA_ITEMS = [
   { href: "/media/photos", label: "Photos" },
   { href: "/media/videos", label: "Vidéos" },
+  { href: "https://saltoclip.app/#/", label: "Salto-clip", external: true },
 ];
 
 const LAST_TABS = [{ href: "/sauvegarde", label: "Sauvegarde" }];
@@ -47,7 +49,7 @@ function TabDropdown({
   pathname: string;
   label: string;
   basePath: string;
-  items: { href: string; label: string }[];
+  items: { href: string; label: string; external?: boolean }[];
 }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ left: number; top: number } | null>(null);
@@ -118,7 +120,20 @@ function TabDropdown({
             style={{ left: coords.left, top: coords.top }}
             className="fixed z-50 min-w-[12rem] rounded-lg border border-border-strong bg-surface-alt py-1 shadow-lg"
           >
-            {items.map((item) => (
+            {items.map((item) =>
+              item.external ? (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center justify-between gap-3 px-4 py-2 text-sm text-muted transition-colors hover:bg-surface hover:text-foreground"
+                >
+                  {item.label}
+                  <span aria-hidden="true" className="text-xs">↗</span>
+                </a>
+              ) : (
               <Link
                 key={item.href}
                 href={item.href}
@@ -130,7 +145,8 @@ function TabDropdown({
               >
                 {item.label}
               </Link>
-            ))}
+              )
+            )}
           </div>,
           document.body
         )}
