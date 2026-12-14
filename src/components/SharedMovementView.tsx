@@ -304,11 +304,19 @@ function SharedMovementBody({ data }: { data: MovementShareData }) {
               <span>Fin du mouvement</span>
             </div>
             <ul className="space-y-1 text-xs text-danger">
-              <li>
-                ✕ Au Sol, le mouvement doit se terminer par une acro : le dernier élément (
-                {data.elements.find((e) => e.code === diagnostic.fin.sansAcro?.code)?.name ?? diagnostic.fin.sansAcro.name}) n&apos;en
-                est pas une.
-              </li>
+              {diagnostic.fin.sansAcro.palier ? (
+                <li>
+                  ✕ Au Sol, le mouvement doit se terminer par une acro d&apos;un palier autorisé : la dernière acro (
+                  {data.elements.find((e) => e.code === diagnostic.fin.sansAcro?.code)?.name ?? diagnostic.fin.sansAcro.name}) est un{" "}
+                  {diagnostic.fin.sansAcro.palier}, palier non autorisé à ce niveau.
+                </li>
+              ) : (
+                <li>
+                  ✕ Au Sol, le mouvement doit se terminer par une acro : le dernier élément (
+                  {data.elements.find((e) => e.code === diagnostic.fin.sansAcro?.code)?.name ?? diagnostic.fin.sansAcro.name}) n&apos;en
+                  est pas une.
+                </li>
+              )}
             </ul>
           </div>
         )}

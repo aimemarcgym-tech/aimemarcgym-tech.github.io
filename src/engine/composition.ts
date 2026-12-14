@@ -42,9 +42,10 @@ export interface Diagnostic {
     // pas être une variante — seuls les éléments intermédiaires le peuvent.
     dernierEnVariante: { code: string; name: string; category: string }[];
   };
-  // Au Sol, le mouvement doit se terminer par une acro : renseigné quand le dernier élément n'en est pas une.
+  // Au Sol, le mouvement doit se terminer par une acro d'un palier autorisé (FAQ #284) : renseigné quand le
+  // dernier élément n'en est pas une (palier null) ou que son palier n'est pas autorisé (palier renseigné).
   fin: {
-    sansAcro: { code: string; name: string } | null;
+    sansAcro: { code: string; name: string; palier: Palier | null } | null;
   };
   valorisations: {
     results: CheckResult[];
@@ -157,11 +158,21 @@ function findVariantEndingViolations(
   return violations;
 }
 
-// Au Sol, le dernier élément du mouvement doit être une acro (règle de l'utilisateur).
-function findFinSansAcro(apparatus: string, elements: RegElement[]): { code: string; name: string } | null {
+// Au Sol, le dernier élément du mouvement doit être une acro d'un palier autorisé (faute « dernier élément de
+// l'enchaînement non acrobatique », FAQ #284). `palier` est renseigné quand le dernier élément est bien une acro
+// mais d'un palier non autorisé ; il vaut null quand ce n'est pas une acro. Prérequis, Base et Nomade ne sont
+// jamais signalés comme hors palier (même convention que `paliers.horsAutorise`).
+function findFinSansAcro(
+  apparatus: string,
+  elements: RegElement[],
+  paliersAutorises: Palier[]
+): { code: string; name: string; palier: Palier | null } | null {
   if (apparatus !== "SOL" || elements.length === 0) return null;
   const last = elements[elements.length - 1];
-  return elementCategories(apparatus, last).includes("ACRO") ? null : { code: last.code, name: last.name };
+  if (!elementCategories(apparatus, last).includes("ACRO")) return { code: last.code, name: last.name, palier: null };
+  const nonClasse = (["PREREQUIS", "NOMADE", "BASE"] as Palier[]).includes(last.palier);
+  if (nonClasse || paliersAutorises.includes(last.palier)) return null;
+  return { code: last.code, name: last.name, palier: last.palier };
 }
 
 function evaluateCheck(
@@ -476,7 +487,7 @@ export function analyzeMovement(
     },
     paliers: { horsAutorise },
     liaisons: { dernierEnVariante: findVariantEndingViolations(apparatus, elements) },
-    fin: { sansAcro: findFinSansAcro(apparatus, elements) },
+    fin: { sansAcro: findFinSansAcro(apparatus, elements, evolution.paliersAutorises) },
     valorisations: {
       results: valoResults,
       avertissements: findValorisationOverlaps(
