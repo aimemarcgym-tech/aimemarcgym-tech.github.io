@@ -245,11 +245,11 @@ function evaluateCheck(
       return { ok: hasAvant && hasArriere, detail: hasAvant && hasArriere ? "avant + arrière présents" : "il manque un sens (avant ou arrière)" };
     }
     case "LIAISON_ACRO": {
-      // Une "run" de N éléments ACRO consécutifs peut former plusieurs
-      // liaisons distinctes (groupes non chevauchants de runMinLength) :
-      // ex. 5 éléments consécutifs -> 2 liaisons de 2 éléments (1 élément non utilisé).
+      // FAQ #301 : « 2 LA distinctes » = 2 LA séparées. Une suite d'éléments ACRO consécutifs ne forme
+      // qu'une seule LA, quelle que soit sa longueur (ex. rondade, flip, flip, flip = 1 LA) ; il faut un
+      // élément non acrobatique entre deux LA pour qu'elles comptent séparément.
       const runs = findCategoryRuns(apparatus, usable, "ACRO", spec.runMinLength);
-      const liaisonsCount = runs.reduce((sum, r) => sum + Math.floor(r.length / spec.runMinLength), 0);
+      const liaisonsCount = runs.length;
       return {
         ok: liaisonsCount >= spec.runsNeeded,
         detail: `${liaisonsCount}/${spec.runsNeeded} liaison(s) acrobatique(s) détectée(s) (≥${spec.runMinLength} éléments ACRO consécutifs)`,
