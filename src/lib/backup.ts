@@ -74,8 +74,20 @@ export interface BackupVideoEntry {
   dataBase64: string;
 }
 
+// Licences et certificats médicaux (onglet Licences), locaux comme les musiques.
+export interface BackupLicenceEntry {
+  id: string;
+  cible: string;
+  sorte?: "licence" | "certificat";
+  fileName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+  dataBase64: string;
+}
+
 export interface BackupData {
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   exportedAt: string;
   clubs: unknown[];
   gymnasts: unknown[];
@@ -90,6 +102,7 @@ export interface BackupData {
   photos?: BackupPhotoEntry[];
   videoAlbums?: BackupVideoAlbumEntry[];
   videos?: BackupVideoEntry[];
+  licences?: BackupLicenceEntry[];
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -204,8 +217,22 @@ export async function exportAll(): Promise<BackupData> {
     }))
   );
 
+  const licenceRows = await localDb.getAll("licences");
+  const licences: BackupLicenceEntry[] = await Promise.all(
+    licenceRows.map(async (l) => ({
+      id: l.id,
+      cible: l.cible,
+      ...(l.sorte ? { sorte: l.sorte } : {}),
+      fileName: l.fileName,
+      mimeType: l.mimeType,
+      size: l.size,
+      createdAt: l.createdAt,
+      dataBase64: await blobToBase64(l.blob),
+    }))
+  );
+
   return {
-    version: 6,
+    version: 7,
     exportedAt: new Date().toISOString(),
     ...data,
     gymnastMusic,
@@ -213,11 +240,12 @@ export async function exportAll(): Promise<BackupData> {
     photos,
     videoAlbums,
     videos,
+    licences,
   } as BackupData;
 }
 
 export async function importAll(data: BackupData): Promise<{ counts: Record<string, number> }> {
-  if (!data || ![1, 2, 3, 4, 5, 6].includes(data.version)) {
+  if (!data || ![1, 2, 3, 4, 5, 6, 7].includes(data.version)) {
     throw new Error("Fichier de sauvegarde invalide ou d'une version non prise en charge.");
   }
   const uid = getCurrentUid();
@@ -299,6 +327,29 @@ export async function importAll(data: BackupData): Promise<{ counts: Record<stri
   counts.videos = videoRows.length;
 
   await tx.done;
+
+  // Licences : une sauvegarde plus ancienne n'a pas ce champ -> on garde celles de l'appareil au lieu de les effacer.
+  if (data.licences) {
+    const txLicences = localDb.transaction("licences", "readwrite");
+    await txLicences.store.clear();
+    for (const entry of data.licences) {
+      await txLicences.store.put({
+        id: entry.id,
+        cible: entry.cible,
+        ...(entry.sorte ? { sorte: entry.sorte } : {}),
+        fileName: entry.fileName,
+        mimeType: entry.mimeType,
+        size: entry.size,
+        createdAt: entry.createdAt,
+        blob: base64ToBlob(entry.dataBase64, entry.mimeType),
+      });
+    }
+    await txLicences.done;
+    counts.licences = data.licences.length;
+  } else {
+    counts.licences = (await localDb.getAll("licences")).length;
+    counts.licencesConservees = 1;
+  }
   return { counts };
 }
 

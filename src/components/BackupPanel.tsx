@@ -30,7 +30,7 @@ export default function BackupPanel() {
         setStatus(null);
         return;
       }
-      const counts = `${data.gymnasts.length} gymnaste(s), ${data.movements.length} mouvement(s), ${data.trainingSessions?.length ?? 0} séance(s) d'entraînement, ${data.gymnastMusic?.length ?? 0} musique(s), ${data.photos?.length ?? 0} photo(s), ${data.videos?.length ?? 0} vidéo(s)`;
+      const counts = `${data.gymnasts.length} gymnaste(s), ${data.movements.length} mouvement(s), ${data.trainingSessions?.length ?? 0} séance(s) d'entraînement, ${data.gymnastMusic?.length ?? 0} musique(s), ${data.photos?.length ?? 0} photo(s), ${data.videos?.length ?? 0} vidéo(s), ${data.licences?.length ?? 0} licence(s) ou certificat(s)`;
       setStatus(
         result === "picked"
           ? `Sauvegarde enregistrée à l'emplacement choisi (${counts}).`
@@ -100,7 +100,7 @@ export default function BackupPanel() {
     try {
       const { counts } = await importAll(confirming);
       setStatus(
-        `Sauvegarde importée : ${counts.gymnasts} gymnaste(s), ${counts.movements} mouvement(s), ${counts.clubs} club(s), ${counts.trainingSessions ?? 0} séance(s) d'entraînement, ${counts.gymnastMusic} musique(s), ${counts.photos ?? 0} photo(s), ${counts.videos ?? 0} vidéo(s). Les données précédentes de cet appareil ont été remplacées.`
+        `Sauvegarde importée : ${counts.gymnasts} gymnaste(s), ${counts.movements} mouvement(s), ${counts.clubs} club(s), ${counts.trainingSessions ?? 0} séance(s) d'entraînement, ${counts.gymnastMusic} musique(s), ${counts.photos ?? 0} photo(s), ${counts.videos ?? 0} vidéo(s), ${counts.licences ?? 0} licence(s) ou certificat(s)${counts.licencesConservees ? " (gardés sur l'appareil : cette sauvegarde n'en contient pas)" : ""}. Les données précédentes de cet appareil ont été remplacées.`
       );
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Échec de l'import.");
@@ -117,7 +117,7 @@ export default function BackupPanel() {
         <h3 className="mb-1 text-sm font-semibold text-foreground">Exporter</h3>
         <p className="mb-3 text-xs text-muted">
           Télécharge un fichier JSON contenant toutes vos données (clubs, gymnastes, compétences, mouvements,
-          historique) ainsi que les musiques, photos et vidéos <strong className="text-foreground">de cet appareil</strong>{" "}
+          historique) ainsi que les musiques, photos, vidéos, licences et certificats médicaux <strong className="text-foreground">de cet appareil</strong>{" "}
           (ces fichiers ne sont pas synchronisés automatiquement entre appareils — ce fichier est le moyen de les
           transférer vers un autre appareil ou de les sauvegarder sur votre propre stockage : Drive, Dropbox, clé
           USB…). À faire régulièrement, en particulier avant/après une compétition.
@@ -170,7 +170,7 @@ export default function BackupPanel() {
             Remplacer toutes vos données de compte par cette sauvegarde ({(confirming.gymnasts as unknown[])?.length ?? 0}{" "}
             gymnaste(s), {(confirming.movements as unknown[])?.length ?? 0} mouvement(s)) ? Cette action est
             irréversible pour les données actuelles de votre compte (tous appareils) et de cet appareil (musiques,
-            photos, vidéos).
+            photos, vidéos, licences et certificats).
           </p>
           <div className="flex gap-2">
             <button

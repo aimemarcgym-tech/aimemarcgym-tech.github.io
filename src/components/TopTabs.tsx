@@ -17,6 +17,7 @@ const COMPETITION_ITEMS = [
   { href: "/competition/musiques", label: "Musiques" },
   { href: "/competition/ordres-passage", label: "Ordres de passage" },
   { href: "/competition/resultats", label: "Résultats" },
+  { href: "/competition/licences", label: "Licences" },
 ];
 
 // Un lien « external » s'ouvre dans un nouvel onglet (site extérieur à l'appli).

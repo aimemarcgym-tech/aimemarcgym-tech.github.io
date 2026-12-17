@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db, getCurrentUid } from "@/lib/firebase";
+import { renommerLicencesEquipe, supprimerLicencesCible, supprimerLicencesEquipesDuClub } from "@/lib/licences";
 import {
   getDb,
   type ClubRow,
@@ -143,6 +144,8 @@ export async function deleteClub(clubId: string) {
   for (const d of snap.docs) batch.update(d.ref, { clubId: null });
   batch.delete(docRef("clubs", clubId));
   await batch.commit();
+  // Les fichiers groupés de ses équipes (onglet Licences) partent avec lui.
+  await supprimerLicencesEquipesDuClub(clubId);
 }
 
 // Rattache des gymnastes sans club à un club (créé s'il n'existe pas) : c'est le « Renommer » du groupe « Sans club ».
@@ -175,6 +178,8 @@ export async function renameTeam(clubId: string | null, oldTeamName: string, new
     await setTeamLevel(clubId, trimmed, level);
     await deleteDoc(docRef("teamLevels", teamLevelKey(clubId, oldTeamName)));
   }
+  // Le fichier groupé de l'équipe (onglet Licences) suit aussi son nouveau nom.
+  await renommerLicencesEquipe(clubId, oldTeamName, trimmed);
 }
 
 // Niveau (évolution A1 … C3) d'une équipe, choisi à sa création ou dans son en-tête. Clé : club + nom d'équipe.
@@ -266,6 +271,8 @@ export async function deleteGymnast(gymnastId: string) {
     const tx = localDb.transaction("gymnastMusic", "readwrite");
     await Promise.all([...music.map((m) => tx.objectStore("gymnastMusic").delete(m.id)), tx.done]);
   }
+  // Licence et certificat médical (onglet Licences), locaux eux aussi.
+  await supprimerLicencesCible({ genre: "gymnaste", id: gymnastId });
 }
 
 export async function getGymnast(id: string) {

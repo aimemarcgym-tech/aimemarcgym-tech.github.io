@@ -181,6 +181,20 @@ export interface ResultDocRow {
   createdAt: string;
 }
 
+// Licences et certificats médicaux (onglet Compétition > Licences), stockés seulement sur l'appareil.
+// "cible" vaut "gymnaste:<id>" ou "equipe:<clubId|none>::<nom d'équipe>" (fichier groupé d'une équipe).
+// "sorte" : licence ou certificat médical (absent = licence).
+export interface LicenceRow {
+  id: string;
+  cible: string;
+  sorte?: "licence" | "certificat";
+  fileName: string;
+  mimeType: string;
+  size: number;
+  blob: Blob;
+  createdAt: string;
+}
+
 interface AppDB extends DBSchema {
   clubs: { key: string; value: ClubRow };
   gymnasts: { key: string; value: GymnastRow; indexes: { clubId: string } };
@@ -198,10 +212,11 @@ interface AppDB extends DBSchema {
   videoAlbums: { key: string; value: VideoAlbumRow };
   videos: { key: string; value: VideoRow; indexes: { albumId: string } };
   resultDocs: { key: string; value: ResultDocRow; indexes: { targetKey: string } };
+  licences: { key: string; value: LicenceRow; indexes: { cible: string } };
 }
 
 const DB_NAME = "ufolep-gaf";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 let dbPromise: Promise<IDBPDatabase<AppDB>> | null = null;
 
@@ -268,6 +283,11 @@ export function getDb(): Promise<IDBPDatabase<AppDB>> {
         if (!db.objectStoreNames.contains("resultDocs")) {
           const resultDocs = db.createObjectStore("resultDocs", { keyPath: "id" });
           resultDocs.createIndex("targetKey", "targetKey");
+        }
+
+        if (!db.objectStoreNames.contains("licences")) {
+          const licences = db.createObjectStore("licences", { keyPath: "id" });
+          licences.createIndex("cible", "cible");
         }
       },
     });
