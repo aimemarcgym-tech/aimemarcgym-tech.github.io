@@ -12,6 +12,7 @@ import type { TrainingSessionRow } from "@/lib/idb";
 import { createShare } from "@/lib/shares";
 import ShareLinkButton from "@/components/ShareLinkButton";
 import { formatSize } from "@/lib/format";
+import ChoixDate from "@/components/ChoixDate";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -63,14 +64,7 @@ function SessionForm({
   busy?: boolean;
   onCancel?: () => void;
 }) {
-  const dateInput = (
-    <input
-      type="date"
-      value={date}
-      onChange={(e) => onDateChange(e.target.value)}
-      className="rounded border border-border-strong bg-surface-alt px-2 py-1.5 text-sm text-foreground focus:border-accent-solid focus:outline-none"
-    />
-  );
+  const dateInput = <ChoixDate valeur={date} onChange={onDateChange} />;
   const textarea = (
     <textarea
       value={content}

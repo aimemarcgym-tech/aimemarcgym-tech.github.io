@@ -253,6 +253,12 @@ export default function TopTabs() {
       >
         Exemples
       </Link>
+      <Link
+        href="/appel"
+        className={tabClasses(pathname.startsWith("/appel"))}
+      >
+        Faire l&apos;appel
+      </Link>
       <TabDropdown pathname={pathname} label="Entraînement" basePath="/entrainement" items={ENTRAINEMENT_ITEMS} />
       <TabDropdown pathname={pathname} label="Média" basePath="/media" items={MEDIA_ITEMS} />
       <Link

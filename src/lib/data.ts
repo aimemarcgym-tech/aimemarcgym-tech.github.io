@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { db, getCurrentUid } from "@/lib/firebase";
 import { renommerLicencesEquipe, supprimerLicencesCible, supprimerLicencesEquipesDuClub } from "@/lib/licences";
+import { renommerAppelsEquipe, retirerGymnasteDesAppels, supprimerAppelsDuClub } from "@/lib/appels";
 import {
   getDb,
   type ClubRow,
@@ -146,6 +147,8 @@ export async function deleteClub(clubId: string) {
   await batch.commit();
   // Les fichiers groupés de ses équipes (onglet Licences) partent avec lui.
   await supprimerLicencesEquipesDuClub(clubId);
+  // Ainsi que les appels de ses équipes (onglet Faire l'appel).
+  await supprimerAppelsDuClub(clubId);
 }
 
 // Rattache des gymnastes sans club à un club (créé s'il n'existe pas) : c'est le « Renommer » du groupe « Sans club ».
@@ -180,6 +183,8 @@ export async function renameTeam(clubId: string | null, oldTeamName: string, new
   }
   // Le fichier groupé de l'équipe (onglet Licences) suit aussi son nouveau nom.
   await renommerLicencesEquipe(clubId, oldTeamName, trimmed);
+  // Ses appels (onglet Faire l'appel) aussi.
+  await renommerAppelsEquipe(clubId, oldTeamName, trimmed);
 }
 
 // Niveau (évolution A1 … C3) d'une équipe, choisi à sa création ou dans son en-tête. Clé : club + nom d'équipe.
@@ -273,6 +278,8 @@ export async function deleteGymnast(gymnastId: string) {
   }
   // Licence et certificat médical (onglet Licences), locaux eux aussi.
   await supprimerLicencesCible({ genre: "gymnaste", id: gymnastId });
+  // Ses notes de présence (onglet Faire l'appel).
+  await retirerGymnasteDesAppels(gymnastId);
 }
 
 export async function getGymnast(id: string) {

@@ -19,6 +19,7 @@ const STORES = [
   "movementSnapshots",
   "trainingSessions",
   "individuelles",
+  "appels",
 ] as const;
 
 // Les musiques (Blob) ne sont pas sérialisables telles quelles en JSON :
@@ -87,7 +88,7 @@ export interface BackupLicenceEntry {
 }
 
 export interface BackupData {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   exportedAt: string;
   clubs: unknown[];
   gymnasts: unknown[];
@@ -97,6 +98,7 @@ export interface BackupData {
   movementSnapshots: unknown[];
   trainingSessions?: unknown[];
   individuelles?: unknown[];
+  appels?: unknown[];
   gymnastMusic?: BackupMusicEntry[];
   photoAlbums?: BackupPhotoAlbumEntry[];
   photos?: BackupPhotoEntry[];
@@ -232,7 +234,7 @@ export async function exportAll(): Promise<BackupData> {
   );
 
   return {
-    version: 7,
+    version: 8,
     exportedAt: new Date().toISOString(),
     ...data,
     gymnastMusic,
@@ -245,13 +247,19 @@ export async function exportAll(): Promise<BackupData> {
 }
 
 export async function importAll(data: BackupData): Promise<{ counts: Record<string, number> }> {
-  if (!data || ![1, 2, 3, 4, 5, 6, 7].includes(data.version)) {
+  if (!data || ![1, 2, 3, 4, 5, 6, 7, 8].includes(data.version)) {
     throw new Error("Fichier de sauvegarde invalide ou d'une version non prise en charge.");
   }
   const uid = getCurrentUid();
   const counts: Record<string, number> = {};
 
   for (const store of STORES) {
+    // Appels : une sauvegarde plus ancienne n'a pas ce champ -> on garde ceux du compte au lieu de les effacer.
+    if (store === "appels" && !data.appels) {
+      counts.appels = (await getDocs(collection(db, "users", uid, "appels"))).size;
+      counts.appelsConserves = 1;
+      continue;
+    }
     const rows = (data[store] as Record<string, unknown>[]) ?? [];
     await replaceFirestoreCollection(uid, store, rows);
     counts[store] = rows.length;

@@ -12,6 +12,7 @@ import {
 import type { ResultDocRow } from "@/lib/idb";
 import { shareFiles } from "@/lib/share";
 import { formatSize } from "@/lib/format";
+import ChoixDate from "@/components/ChoixDate";
 
 type Gymnast = Awaited<ReturnType<typeof getGymnasts>>[number];
 type Selection = { target: TrainingTarget; label: string };
@@ -61,12 +62,7 @@ function ResultDocItem({ doc, onChange }: { doc: ResultDocRow; onChange: () => v
         </p>
         <div className="mt-1 flex items-center gap-1.5">
           <label className="text-xs text-muted">Date :</label>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => handleDateChange(e.target.value)}
-            className="rounded border border-border-strong bg-surface px-1.5 py-0.5 text-xs text-foreground focus:border-accent-solid focus:outline-none"
-          />
+          <ChoixDate valeur={date} onChange={handleDateChange} optionnel petit vide="Sans date" />
         </div>
         <p className="mt-1 text-xs text-muted">{formatSize(doc.size)}</p>
       </div>
@@ -133,13 +129,7 @@ function ResultDocsList({ target, targetLabel }: { target: TrainingTarget; targe
           <label className="text-xs text-muted" htmlFor="result-doc-date">
             Date (optionnel) :
           </label>
-          <input
-            id="result-doc-date"
-            type="date"
-            value={uploadDate}
-            onChange={(e) => setUploadDate(e.target.value)}
-            className="rounded border border-border-strong bg-surface px-2 py-1 text-xs text-foreground focus:border-accent-solid focus:outline-none"
-          />
+          <ChoixDate id="result-doc-date" valeur={uploadDate} onChange={setUploadDate} optionnel petit vide="Aucune" />
           <input
             ref={inputRef}
             type="file"
