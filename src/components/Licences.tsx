@@ -3,7 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ConfirmerEnLigne } from "@/components/EnLigne";
 import { useDialogues } from "@/components/Dialogues";
-import { getGymnasts, getTeamLevels, teamLevelOf } from "@/lib/data";
+import DragHandle from "@/components/DragHandle";
+import { useDragReorder } from "@/hooks/useDragReorder";
+import { getGymnasts, getTeamLevels, setGymnastsHomeOrder, teamLevelOf } from "@/lib/data";
 import { formatSize } from "@/lib/format";
 import { shareFiles } from "@/lib/share";
 import { onglets, ongletBouton } from "@/lib/styles";
@@ -437,26 +439,79 @@ function CaseDocuments({
 }
 
 // Une ligne = une gymnaste (ou toute l'équipe) avec ses cases de documents.
-function LigneDocuments({ titre, sousTitre, children }: { titre: string; sousTitre?: string; children: ReactNode }) {
+function LigneDocuments({
+  titre,
+  sousTitre,
+  poignee,
+  children,
+}: {
+  titre: string;
+  sousTitre?: string;
+  poignee?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-alt/40 p-3 md:flex-row md:items-center">
-      <div className="min-w-0 shrink-0 md:w-48">
-        <p className="text-sm font-medium text-foreground">{titre}</p>
-        {sousTitre && <p className="text-xs text-muted">{sousTitre}</p>}
+      <div className="flex min-w-0 shrink-0 items-center gap-1 md:w-52">
+        {poignee}
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">{titre}</p>
+          {sousTitre && <p className="text-xs text-muted">{sousTitre}</p>}
+        </div>
       </div>
       <div className="grid flex-1 gap-2 sm:grid-cols-2">{children}</div>
     </div>
   );
 }
 
+// Gymnastes d'une équipe (ou les individuelles) qu'on peut remonter ou descendre avec la poignée ⠿, à la souris comme au doigt.
+// Sans `reordonner` (recherche ou filtre en cours : seule une partie de la liste est visible), pas de poignée.
+function ListeTriable({
+  gymnastes,
+  reordonner,
+  ligne,
+}: {
+  gymnastes: Gymnast[];
+  reordonner?: (ids: string[]) => void;
+  ligne: (g: Gymnast, poignee?: ReactNode) => ReactNode;
+}) {
+  const { dragIndex, overIndex, setItemRef, handleProps } = useDragReorder((de, vers) => {
+    const n = [...gymnastes];
+    const [g] = n.splice(de, 1);
+    n.splice(vers, 0, g);
+    reordonner?.(n.map((x) => x.id));
+  });
+  return (
+    <>
+      {gymnastes.map((g, i) => (
+        <div
+          key={g.id}
+          ref={setItemRef(i)}
+          className={`rounded-lg transition ${dragIndex === i ? "opacity-50" : overIndex === i && dragIndex !== null ? "ring-2 ring-accent-solid" : ""}`}
+        >
+          {ligne(g, reordonner ? <DragHandle {...handleProps(i)} className="-ml-2" /> : undefined)}
+        </div>
+      ))}
+    </>
+  );
+}
+
 // `charger` : source des gymnastes et des niveaux d'équipe (par défaut, le compte connecté) ; sert aussi aux essais avec des données fictives.
 export type DonneesLicences = { gymnastes: Gymnast[]; niveaux: Record<string, string> };
+// L'ordre des gymnastes est celui de l'accueil (homeOrder) : le changer ici le change aussi là-bas.
 const chargerCompte = async (): Promise<DonneesLicences> => {
   const [gymnastes, niveaux] = await Promise.all([getGymnasts(), getTeamLevels()]);
   return { gymnastes, niveaux };
 };
 
-export default function Licences({ charger = chargerCompte }: { charger?: () => Promise<DonneesLicences> }) {
+export default function Licences({
+  charger = chargerCompte,
+  enregistrerOrdre = setGymnastsHomeOrder,
+}: {
+  charger?: () => Promise<DonneesLicences>;
+  enregistrerOrdre?: (ids: string[]) => Promise<void>;
+}) {
+  const { informer } = useDialogues();
   const [gymnastes, setGymnastes] = useState<Gymnast[] | null>(null);
   const [niveaux, setNiveaux] = useState<Record<string, string>>({});
   const [licences, setLicences] = useState<LicenceRow[]>([]);
@@ -500,7 +555,25 @@ export default function Licences({ charger = chargerCompte }: { charger?: () => 
     localStorage.setItem(CLE_VUE, v);
   }
 
-  const parNom = (a: Gymnast, b: Gymnast) => a.lastName.localeCompare(b.lastName, "fr") || a.firstName.localeCompare(b.firstName, "fr");
+  // Ordre de l'accueil (homeOrder), puis par nom pour les gymnastes qui n'en ont pas encore.
+  const parNom = (a: Gymnast, b: Gymnast) => {
+    const ao = a.homeOrder ?? Number.MAX_SAFE_INTEGER;
+    const bo = b.homeOrder ?? Number.MAX_SAFE_INTEGER;
+    return ao - bo || a.lastName.localeCompare(b.lastName, "fr") || a.firstName.localeCompare(b.firstName, "fr");
+  };
+
+  // Nouvel ordre choisi à la poignée : affiché tout de suite, puis enregistré sur le compte.
+  async function reordonner(ids: string[]) {
+    const rang = new Map(ids.map((id, i) => [id, i]));
+    setGymnastes((gs) => gs && gs.map((g) => (rang.has(g.id) ? { ...g, homeOrder: rang.get(g.id)! } : g)));
+    try {
+      await enregistrerOrdre(ids);
+    } catch {
+      informer("L’ordre n’a pas pu être enregistré. Vérifie ta connexion et réessaie.");
+      const d = await charger();
+      setGymnastes(d.gymnastes);
+    }
+  }
   const nomComplet = (g: Gymnast) => `${g.firstName} ${g.lastName}`;
   const nomClub = (g: Gymnast) => g.club?.name ?? "Sans club";
 
@@ -682,11 +755,15 @@ export default function Licences({ charger = chargerCompte }: { charger?: () => 
                         />
                       </LigneDocuments>
                     )}
-                    {visibles.map((g) => (
-                      <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={g.birthYear ? `Née en ${g.birthYear}` : undefined}>
-                        {casesGymnaste(g, e.cle)}
-                      </LigneDocuments>
-                    ))}
+                    <ListeTriable
+                      gymnastes={visibles}
+                      reordonner={montrerEquipe ? reordonner : undefined}
+                      ligne={(g, poignee) => (
+                        <LigneDocuments titre={nomComplet(g)} sousTitre={g.birthYear ? `Née en ${g.birthYear}` : undefined} poignee={poignee}>
+                          {casesGymnaste(g, e.cle)}
+                        </LigneDocuments>
+                      )}
+                    />
                   </div>
                 )}
               </section>
@@ -697,11 +774,15 @@ export default function Licences({ charger = chargerCompte }: { charger?: () => 
         <p className={vide}>Toutes les gymnastes sont dans une équipe : leurs licences sont dans « Par équipe ».</p>
       ) : (
         <section className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4">
-          {individuelles.filter(garder).map((g) => (
-            <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={`${nomClub(g)}${g.birthYear ? ` · née en ${g.birthYear}` : ""}`}>
-              {casesGymnaste(g, "individuelles")}
-            </LigneDocuments>
-          ))}
+          <ListeTriable
+            gymnastes={individuelles.filter(garder)}
+            reordonner={montrerEquipe ? reordonner : undefined}
+            ligne={(g, poignee) => (
+              <LigneDocuments titre={nomComplet(g)} sousTitre={`${nomClub(g)}${g.birthYear ? ` · née en ${g.birthYear}` : ""}`} poignee={poignee}>
+                {casesGymnaste(g, "individuelles")}
+              </LigneDocuments>
+            )}
+          />
           {individuelles.filter(garder).length === 0 && <p className="text-sm text-muted">Aucune gymnaste ne correspond.</p>}
         </section>
       )}
