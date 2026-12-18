@@ -12,6 +12,7 @@ import { onglets, ongletBouton } from "@/lib/styles";
 import { teamColor } from "@/lib/teamColor";
 import { teamEvolution } from "@/lib/teamNotes";
 import type { LicenceRow } from "@/lib/idb";
+import { nomFichierPdf, telecharger, type DocumentPdf } from "@/lib/pdf-licences";
 import {
   addLicence,
   cleCible,
@@ -438,6 +439,53 @@ function CaseDocuments({
   );
 }
 
+// Export PDF d'une équipe (ou des individuelles) : licences, certificats médicaux, ou les deux, un document par page.
+// pdf-lib n'est chargée qu'au moment de l'export.
+function ExportPdfDocuments({ groupe, licences, certificats, deux }: { groupe: string; licences: DocumentPdf[]; certificats: DocumentPdf[]; deux: DocumentPdf[] }) {
+  const { informer } = useDialogues();
+  const [enCours, setEnCours] = useState<string | null>(null);
+
+  async function exporter(nom: string, documents: DocumentPdf[]) {
+    setEnCours(nom);
+    try {
+      const { pdfDocuments } = await import("@/lib/pdf-licences");
+      const { blob, nonIntegres } = await pdfDocuments(documents, `${nom} – ${groupe}`);
+      telecharger(blob, nomFichierPdf(`${nom} - ${groupe}`));
+      if (nonIntegres.length > 0)
+        await informer(`Ces fichiers n’ont pas pu entrer dans le PDF (une page le signale à leur place) :\n${nonIntegres.map((n) => `• ${n}`).join("\n")}`, "PDF créé");
+    } catch {
+      await informer("La création du PDF a échoué.");
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  const bouton =
+    "rounded-md border border-border-strong px-2.5 py-1 text-xs font-medium text-foreground hover:border-accent-solid disabled:opacity-40 disabled:hover:border-border-strong";
+  const choix: [string, string, DocumentPdf[]][] = [
+    ["Licences", "Licences", licences],
+    ["Certificats", "Certificats médicaux", certificats],
+    ["Les deux", "Licences et certificats", deux],
+  ];
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <span className="text-xs text-muted">{enCours ? "Création du PDF…" : "Exporter en PDF :"}</span>
+      {choix.map(([libelle, nom, documents]) => (
+        <button
+          key={libelle}
+          type="button"
+          disabled={enCours !== null || documents.length === 0}
+          onClick={() => exporter(nom, documents)}
+          title={documents.length === 0 ? "Aucun document à exporter" : `${documents.length} document(s)`}
+          className={bouton}
+        >
+          {libelle}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Une ligne = une gymnaste (ou toute l'équipe) avec ses cases de documents.
 function LigneDocuments({
   titre,
@@ -643,6 +691,17 @@ export default function Licences({
     const i = (groupes.get(groupe) ?? []).findIndex((x) => x.licence.id === l.id && x.titre === titre);
     setOuverte(i >= 0 ? { groupe, index: i } : null);
   };
+  // Documents d'un groupe pour l'export PDF : tous ses membres dans l'ordre de la page, sans tenir compte de la recherche ni du filtre.
+  const documentsPdf = (membres: Gymnast[], nomGroupe: string, equipe?: Equipe) => {
+    const groupe = equipe ? de(cibleE(equipe)).map((fichier) => ({ fichier, titre: "Toute l’équipe", sousTitre: `${nomGroupe} · Licences` })) : [];
+    const de2 = (g: Gymnast, sorte: SorteDocument) =>
+      de(cibleG(g), sorte).map((fichier) => ({ fichier, titre: nomComplet(g), sousTitre: `${nomGroupe} · ${LIBELLE_SORTE[sorte]}` }));
+    return {
+      licences: [...groupe, ...membres.flatMap((g) => de2(g, "licence"))],
+      certificats: membres.flatMap((g) => de2(g, "certificat")),
+      deux: [...groupe, ...membres.flatMap((g) => [...de2(g, "licence"), ...de2(g, "certificat")])],
+    };
+  };
   // Les deux cases d'une gymnaste : licence et certificat médical.
   const casesGymnaste = (g: Gymnast, groupe: string) => (
     <>
@@ -742,6 +801,7 @@ export default function Licences({
                 </button>
                 {ouvert && (
                   <div className="space-y-2 px-4 pb-4">
+                    <ExportPdfDocuments groupe={`${e.team} (${e.club})`} {...documentsPdf(e.membres, e.team, e)} />
                     {montrerEquipe && (
                       <LigneDocuments titre="★ Toute l’équipe" sousTitre="Un fichier groupé, si tu en as un">
                         <CaseDocuments
@@ -774,6 +834,7 @@ export default function Licences({
         <p className={vide}>Toutes les gymnastes sont dans une équipe : leurs licences sont dans « Par équipe ».</p>
       ) : (
         <section className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4">
+          <ExportPdfDocuments groupe="Individuelles" {...documentsPdf(individuelles, "Individuelle")} />
           <ListeTriable
             gymnastes={individuelles.filter(garder)}
             reordonner={montrerEquipe ? reordonner : undefined}
