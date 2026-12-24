@@ -20,7 +20,11 @@ type Selection = { target: TrainingTarget; label: string };
 function ResultDocItem({ doc, onChange }: { doc: ResultDocRow; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   const [date, setDate] = useState(doc.date ?? "");
-  const objectUrl = useMemo(() => URL.createObjectURL(doc.blob), [doc]);
+  // Le type du fichier est remis sur le blob pour que « Afficher » l'ouvre dans le lecteur du navigateur (PDF, image).
+  const objectUrl = useMemo(
+    () => URL.createObjectURL(doc.mimeType ? new Blob([doc.blob], { type: doc.mimeType }) : doc.blob),
+    [doc],
+  );
 
   useEffect(() => {
     setDate(doc.date ?? "");
@@ -67,6 +71,14 @@ function ResultDocItem({ doc, onChange }: { doc: ResultDocRow; onChange: () => v
         <p className="mt-1 text-xs text-muted">{formatSize(doc.size)}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <a
+          href={objectUrl}
+          target="_blank"
+          rel="noopener"
+          className="rounded-md border border-border-strong px-2.5 py-1 text-xs font-medium text-foreground hover:border-accent-solid"
+        >
+          Afficher
+        </a>
         <a
           href={objectUrl}
           download={doc.fileName}
