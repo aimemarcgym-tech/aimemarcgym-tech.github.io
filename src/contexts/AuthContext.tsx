@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc, writeBatch, collection } from "firebase/firestore";
 import { auth, db, setCurrentUid } from "@/lib/firebase";
+import { arreterSyncResultats, demarrerSyncResultats } from "@/lib/sync-resultats";
 import { getDb } from "@/lib/idb";
 
 // Les 6 stores IndexedDB synchronisés vers Firestore — mêmes noms que
@@ -74,6 +75,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCurrentUid(firebaseUser?.uid ?? null);
       if (firebaseUser) {
         await migrateLocalDataIfNeeded(firebaseUser.uid);
+        // Documents de l'onglet Résultats : synchronisés entre appareils tant que l'utilisateur est connecté.
+        demarrerSyncResultats(firebaseUser.uid);
+      } else {
+        arreterSyncResultats();
       }
       setUser(firebaseUser);
       setLoading(false);

@@ -14,6 +14,7 @@ import {
 import { db, getCurrentUid } from "@/lib/firebase";
 import { renommerLicencesEquipe, supprimerLicencesCible, supprimerLicencesEquipesDuClub } from "@/lib/licences";
 import { renommerAppelsEquipe, retirerGymnasteDesAppels, supprimerAppelsDuClub } from "@/lib/appels";
+import { resultatAjoute, resultatModifie, resultatsSupprimes } from "@/lib/sync-resultats";
 import {
   getDb,
   type ClubRow,
@@ -134,12 +135,18 @@ export async function renameClub(clubId: string, newName: string) {
   const ref = docRef("clubs", clubId);
   const snap = await getDoc(ref);
   if (!snap.exists()) return;
+  const ancien = (snap.data() as ClubRow).name;
   await updateDoc(ref, { name: trimmed });
+  // Les documents de résultats de ses équipes sont rangés sous le nom du club : ils le suivent.
+  if (ancien !== trimmed) {
+    await rattacherResultDocs((k) => (k.startsWith(`team::${ancien}::`) ? `team::${trimmed}::${k.slice(`team::${ancien}::`.length)}` : null));
+  }
 }
 
 // Supprime un club : les gymnastes qui y étaient rattachées ne sont pas
 // supprimées, elles repassent simplement "sans club" (clubId à null).
 export async function deleteClub(clubId: string) {
+  const nomClub = await nomDuClub(clubId);
   const snap = await getDocs(query(col("gymnasts"), where("clubId", "==", clubId)));
   const batch = writeBatch(db);
   for (const d of snap.docs) batch.update(d.ref, { clubId: null });
@@ -149,6 +156,8 @@ export async function deleteClub(clubId: string) {
   await supprimerLicencesEquipesDuClub(clubId);
   // Ainsi que les appels de ses équipes (onglet Faire l'appel).
   await supprimerAppelsDuClub(clubId);
+  // Et les documents de résultats de ses équipes (onglet Résultats).
+  await supprimerResultDocs((k) => k.startsWith(`team::${nomClub}::`));
 }
 
 // Rattache des gymnastes sans club à un club (créé s'il n'existe pas) : c'est le « Renommer » du groupe « Sans club ».
@@ -185,6 +194,12 @@ export async function renameTeam(clubId: string | null, oldTeamName: string, new
   await renommerLicencesEquipe(clubId, oldTeamName, trimmed);
   // Ses appels (onglet Faire l'appel) aussi.
   await renommerAppelsEquipe(clubId, oldTeamName, trimmed);
+  // Et ses documents de résultats (onglet Résultats), rangés sous « nom du club::équipe ».
+  if (trimmed !== oldTeamName) {
+    const nomClub = await nomDuClub(clubId);
+    const ancienne = `team::${nomClub}::${oldTeamName}`;
+    await rattacherResultDocs((k) => (k === ancienne ? `team::${nomClub}::${trimmed}` : null));
+  }
 }
 
 // Niveau (évolution A1 … C3) d'une équipe, choisi à sa création ou dans son en-tête. Clé : club + nom d'équipe.
@@ -280,6 +295,8 @@ export async function deleteGymnast(gymnastId: string) {
   await supprimerLicencesCible({ genre: "gymnaste", id: gymnastId });
   // Ses notes de présence (onglet Faire l'appel).
   await retirerGymnasteDesAppels(gymnastId);
+  // Ses documents de résultats (onglet Résultats).
+  await supprimerResultDocs((k) => k === `gymnast::${gymnastId}`);
 }
 
 export async function getGymnast(id: string) {
@@ -753,6 +770,7 @@ export async function addResultDoc(target: TrainingTarget, file: File, date: str
     createdAt: nowIso(),
   };
   await localDb.put("resultDocs", row);
+  resultatAjoute();
   return row;
 }
 
@@ -761,12 +779,43 @@ export async function updateResultDocDate(docId: string, date: string | null) {
   const doc = await localDb.get("resultDocs", docId);
   if (!doc) return;
   doc.date = date || null;
+  doc.modifieLe = nowIso();
   await localDb.put("resultDocs", doc);
+  // Sans attendre : hors ligne, l'écriture Firestore reste en file jusqu'au retour du réseau.
+  void resultatModifie(doc);
 }
 
 export async function deleteResultDoc(docId: string) {
   const localDb = await getDb();
   await localDb.delete("resultDocs", docId);
+  resultatsSupprimes([docId]);
+}
+
+// Nom du club tel qu'il apparaît dans la clé des documents d'équipe (« Sans club » pour une équipe sans club).
+async function nomDuClub(clubId: string | null): Promise<string> {
+  if (!clubId) return "Sans club";
+  const snap = await getDoc(docRef("clubs", clubId));
+  return snap.exists() ? (snap.data() as ClubRow).name : "Sans club";
+}
+
+// Supprime les documents de résultats dont la cible correspond (gymnaste ou club supprimé), ici et sur les autres appareils.
+async function supprimerResultDocs(cibleConcernee: (targetKey: string) => boolean) {
+  const localDb = await getDb();
+  const ids = (await localDb.getAll("resultDocs")).filter((d) => cibleConcernee(d.targetKey)).map((d) => d.id);
+  for (const id of ids) await localDb.delete("resultDocs", id);
+  resultatsSupprimes(ids);
+}
+
+// Rattache des documents de résultats à une nouvelle cible (équipe ou club renommé), ici et sur les autres appareils.
+async function rattacherResultDocs(nouvelleCible: (targetKey: string) => string | null) {
+  const localDb = await getDb();
+  for (const d of await localDb.getAll("resultDocs")) {
+    const cible = nouvelleCible(d.targetKey);
+    if (!cible || cible === d.targetKey) continue;
+    const row = { ...d, targetKey: cible, modifieLe: nowIso() };
+    await localDb.put("resultDocs", row);
+    void resultatModifie(row);
+  }
 }
 
 // Réglages du matériel valables pour toute une équipe (carte « Toute l'équipe »), propres à l'équipe :

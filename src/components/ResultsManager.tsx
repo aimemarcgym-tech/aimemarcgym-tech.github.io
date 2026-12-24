@@ -13,6 +13,7 @@ import type { ResultDocRow } from "@/lib/idb";
 import { shareFiles } from "@/lib/share";
 import { formatSize } from "@/lib/format";
 import ChoixDate from "@/components/ChoixDate";
+import { EVENEMENT_RESULTATS, TAILLE_MAX_SYNCHRO } from "@/lib/sync-resultats";
 
 type Gymnast = Awaited<ReturnType<typeof getGymnasts>>[number];
 type Selection = { target: TrainingTarget; label: string };
@@ -68,7 +69,16 @@ function ResultDocItem({ doc, onChange }: { doc: ResultDocRow; onChange: () => v
           <label className="text-xs text-muted">Date :</label>
           <ChoixDate valeur={date} onChange={handleDateChange} optionnel petit vide="Sans date" />
         </div>
-        <p className="mt-1 text-xs text-muted">{formatSize(doc.size)}</p>
+        <p className="mt-1 text-xs text-muted">
+          {formatSize(doc.size)}
+          {doc.size > TAILLE_MAX_SYNCHRO ? (
+            " · reste sur cet appareil (plus de 10 Mo)"
+          ) : doc.synchro ? (
+            <span className="text-emerald-400"> · synchronisé</span>
+          ) : (
+            " · en attente de synchronisation"
+          )}
+        </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <a
@@ -118,6 +128,9 @@ function ResultDocsList({ target, targetLabel }: { target: TrainingTarget; targe
 
   useEffect(() => {
     refresh();
+    // Document reçu, envoyé ou supprimé par la synchro entre appareils : on recharge la liste.
+    window.addEventListener(EVENEMENT_RESULTATS, refresh);
+    return () => window.removeEventListener(EVENEMENT_RESULTATS, refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.kind === "gymnast" ? target.id : target.key]);
 

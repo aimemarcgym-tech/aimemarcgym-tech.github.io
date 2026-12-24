@@ -179,6 +179,10 @@ export interface ResultDocRow {
   // l'import), distincte de createdAt qui reste la date d'ajout technique.
   date: string | null;
   createdAt: string;
+  // Synchro entre appareils (src/lib/sync-resultats.ts) : date ISO de la dernière modification (date du document
+  // ou équipe/gymnaste de rattachement), et `synchro` = le document est connu du cloud.
+  modifieLe?: string;
+  synchro?: boolean;
 }
 
 // Licences et certificats médicaux (onglet Compétition > Licences), stockés seulement sur l'appareil.
