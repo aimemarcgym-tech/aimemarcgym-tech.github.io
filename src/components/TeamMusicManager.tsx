@@ -8,7 +8,11 @@ import {
   deleteGymnastMusic,
   renameGymnastMusic,
   setGymnastsMusicOrder,
+  getTeamLevels,
+  teamLevelOf,
 } from "@/lib/data";
+import { teamEvolution } from "@/lib/teamNotes";
+import { categoriesDuNiveau, estVraiMp3, nomDossierEquipe, nomFichierCle } from "@/lib/cleUsb";
 import type { GymnastMusicRow as GymnastMusicRecord } from "@/lib/idb";
 import CustomAudioPlayer from "@/components/CustomAudioPlayer";
 import { shareFiles } from "@/lib/share";
@@ -22,17 +26,30 @@ type Gymnast = Awaited<ReturnType<typeof getGymnasts>>[number];
 // TypeScript. Détection de disponibilité (Chrome/Edge/Vivaldi/Opera —
 // pas Firefox/Safari) avec repli sur le téléchargement classique sinon.
 type DirectoryPickerWindow = Window & {
-  showDirectoryPicker?: () => Promise<FileSystemDirectoryHandleLike>;
+  showDirectoryPicker?: (options?: { mode?: "read" | "readwrite" }) => Promise<FileSystemDirectoryHandleLike>;
 };
 interface FileSystemDirectoryHandleLike {
   getFileHandle(name: string, options?: { create?: boolean }): Promise<FileSystemFileHandleLike>;
+  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<FileSystemDirectoryHandleLike>;
+  keys?: () => AsyncIterableIterator<string>;
 }
 interface FileSystemFileHandleLike {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
 }
 
-function sanitizeFileName(name: string) {
-  return name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_");
+// Catégorie d'âge choisie pour le nom des fichiers, gardée par équipe sur l'appareil.
+const CLE_CATEGORIES = "ufolep:cle-usb-categories";
+
+function lireCategories(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_CATEGORIES) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function extensionDe(fileName: string) {
+  return fileName.includes(".") ? (fileName.split(".").pop() ?? "mp3").toLowerCase() : "mp3";
 }
 
 function GymnastMusicItem({
@@ -245,6 +262,9 @@ export default function TeamMusicManager() {
   const [teamKey, setTeamKey] = useState("");
   const [musicByGymnast, setMusicByGymnast] = useState<Record<string, GymnastMusicRecord | undefined>>({});
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [levels, setLevels] = useState<Record<string, string>>({});
+  // Lu à la création (hors du rendu serveur, lireCategories renvoie {}) : le choix n'est affiché qu'une fois les gymnastes chargées.
+  const [categoriesChoisies, setCategoriesChoisies] = useState<Record<string, string>>(lireCategories);
 
   function refresh() {
     getGymnasts().then(setGymnasts);
@@ -252,6 +272,7 @@ export default function TeamMusicManager() {
 
   useEffect(() => {
     refresh();
+    getTeamLevels().then(setLevels).catch(() => undefined);
   }, []);
 
   const teams = useMemo(() => {
@@ -294,6 +315,48 @@ export default function TeamMusicManager() {
 
   const { dragIndex, overIndex, setItemRef, handleProps } = useDragReorder(reorderTo);
 
+  // Nom des fichiers sur la clé (format des départementaux 92/95) : niveau de l'équipe et catégorie d'âge choisie.
+  const equipe = teams.find((t) => t.key === teamKey) ?? null;
+  const niveau = equipe ? teamEvolution(equipe.team, members, teamLevelOf(levels, members[0]?.clubId ?? null, equipe.team)) : null;
+  const categories = useMemo(
+    () => categoriesDuNiveau(niveau, members.map((g) => g.birthYear).filter((y): y is number => typeof y === "number")),
+    [niveau, members],
+  );
+  const categorie =
+    (teamKey && categories.some((c) => c.libelle === categoriesChoisies[teamKey]) ? categoriesChoisies[teamKey] : categories[0]?.libelle) ?? "";
+
+  function choisirCategorie(libelle: string) {
+    const suivant = { ...categoriesChoisies, [teamKey]: libelle };
+    setCategoriesChoisies(suivant);
+    try {
+      localStorage.setItem(CLE_CATEGORIES, JSON.stringify(suivant));
+    } catch {}
+  }
+
+  function nomSurCle(g: Gymnast, ordre: number, extension: string) {
+    return nomFichierCle({
+      ordre,
+      total: members.length,
+      nom: g.lastName,
+      prenom: g.firstName,
+      niveau: niveau ?? "",
+      categorie,
+      club: equipe?.club ?? "",
+      extension,
+    });
+  }
+
+  // Un vrai MP3 part en .mp3 ; un autre format garde son extension et est signalé.
+  async function ecrireSurCle(dossier: FileSystemDirectoryHandleLike, g: Gymnast, music: GymnastMusicRecord, ordre: number) {
+    const mp3 = await estVraiMp3(music.blob);
+    const name = nomSurCle(g, ordre, mp3 ? "mp3" : extensionDe(music.fileName));
+    const fileHandle = await dossier.getFileHandle(name, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(music.blob);
+    await writable.close();
+    return mp3;
+  }
+
   async function reloadMusic() {
     const entries = await Promise.all(members.map(async (g) => [g.id, await getGymnastMusic(g.id)] as const));
     setMusicByGymnast(Object.fromEntries(entries));
@@ -317,28 +380,27 @@ export default function TeamMusicManager() {
       return;
     }
     try {
-      const dirHandle = await picker();
+      const racine = await picker({ mode: "readwrite" });
+      // Un dossier par équipe, fichiers numérotés dans l'ordre affiché (01, 02…) : la clé les présente dans l'ordre de passage.
+      const nomDossier = nomDossierEquipe(equipe?.team ?? "Equipe", equipe?.club ?? "");
+      const dossier = await racine.getDirectoryHandle(nomDossier, { create: true });
+      let dejaLa = 0;
+      if (dossier.keys) for await (const k of dossier.keys()) if (k) dejaLa += 1;
       let count = 0;
-      // Préfixe numérique (01_, 02_...) sur le nom de fichier : les
-      // explorateurs de fichiers/lecteurs trient par défaut par ordre
-      // alphabétique, donc ce préfixe fait apparaître les musiques sur la
-      // clé dans l'ordre de passage défini par glisser-déposer.
-      const total = members.length;
-      const padLength = String(total).length;
+      const pasMp3: string[] = [];
       for (let i = 0; i < members.length; i++) {
         const g = members[i];
         const music = musicByGymnast[g.id];
         if (!music) continue;
-        const ext = music.fileName.includes(".") ? music.fileName.split(".").pop() : "mp3";
-        const order = String(i + 1).padStart(padLength, "0");
-        const name = `${order}_${sanitizeFileName(g.firstName)}_${sanitizeFileName(g.lastName)}.${ext}`;
-        const fileHandle = await dirHandle.getFileHandle(name, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(music.blob);
-        await writable.close();
+        if (!(await ecrireSurCle(dossier, g, music, i + 1))) pasMp3.push(`${g.firstName} ${g.lastName}`);
         count += 1;
       }
-      setExportStatus(count > 0 ? `${count} musique(s) copiée(s) sur la clé, dans l'ordre défini.` : "Aucune musique à exporter pour cette équipe.");
+      const messages = [
+        count > 0 ? `${count} musique(s) copiée(s) dans le dossier « ${nomDossier} », dans l'ordre affiché.` : "Aucune musique à exporter pour cette équipe.",
+      ];
+      if (dejaLa > 0) messages.push(`Le dossier contenait déjà ${dejaLa} fichier(s) : vérifie qu'il ne reste pas d'anciennes musiques.`);
+      if (pasMp3.length > 0) messages.push(`Pas en vrai MP3 : ${pasMp3.join(", ")}. Convertis-les dans « Faire ces musiques ».`);
+      setExportStatus(messages.join(" "));
     } catch {
       // L'utilisateur a annulé la sélection du dossier, ou l'écriture a échoué.
       setExportStatus(null);
@@ -354,14 +416,12 @@ export default function TeamMusicManager() {
       return;
     }
     try {
-      const dirHandle = await picker();
-      const ext = music.fileName.includes(".") ? music.fileName.split(".").pop() : "mp3";
-      const name = `${sanitizeFileName(gymnast.firstName)}_${sanitizeFileName(gymnast.lastName)}.${ext}`;
-      const fileHandle = await dirHandle.getFileHandle(name, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(music.blob);
-      await writable.close();
-      setExportStatus(`Musique de ${gymnast.firstName} ${gymnast.lastName} copiée sur la clé.`);
+      const dirHandle = await picker({ mode: "readwrite" });
+      const mp3 = await ecrireSurCle(dirHandle, gymnast, music, members.findIndex((g) => g.id === gymnast.id) + 1);
+      setExportStatus(
+        `Musique de ${gymnast.firstName} ${gymnast.lastName} copiée sur la clé.` +
+          (mp3 ? "" : " Ce n'est pas un vrai MP3 : convertis-la dans « Faire ces musiques ».")
+      );
     } catch {
       setExportStatus(null);
     }
@@ -405,6 +465,37 @@ export default function TeamMusicManager() {
             >
               Envoyer toute l&apos;équipe sur une clé USB
             </button>
+          </div>
+          <div className="rounded-lg border border-border-subtle bg-surface-alt/40 p-3 text-xs text-muted">
+            <p className="font-semibold text-foreground">Nom des fichiers sur la clé (départementaux 92/95)</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span>
+                Niveau : <span className="font-semibold text-foreground">{niveau ?? "inconnu"}</span>
+              </span>
+              {categories.length > 0 && (
+                <label className="flex items-center gap-1.5">
+                  Catégorie :
+                  <select
+                    value={categorie}
+                    onChange={(e) => choisirCategorie(e.target.value)}
+                    className="rounded border border-border-strong bg-surface-alt px-2 py-1 text-xs text-foreground focus:border-accent-solid focus:outline-none"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.libelle} value={c.libelle}>
+                        {c.libelle}
+                        {c.possible ? "" : " (âges hors catégorie)"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {members[0] && (
+              <p className="mt-2 break-all">
+                Exemple : <span className="text-foreground">{nomSurCle(members[0], 1, "mp3")}</span>
+              </p>
+            )}
+            <p className="mt-1">Un dossier par équipe, musiques numérotées dans l&apos;ordre affiché ci-dessous (glisser pour le changer).</p>
           </div>
           {exportStatus && <p className="text-xs text-muted">{exportStatus}</p>}
           <div className="space-y-2">
